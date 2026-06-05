@@ -4,28 +4,34 @@ import { useParams } from "next/navigation";
 import { useResumes } from "@/lib/useResumes";
 import ClassicTemplate from "@/components/templates/ClassicTemplate";
 import ModernTemplate from "@/components/templates/ModernTemplate";
+import ATSEvaluator from "@/components/ATSEvaluator";
 import Link from "next/link";
 import { useState } from "react";
+import { ResumeData } from "@/lib/types";
 
 type Template = "classic" | "modern";
 
 const TEMPLATES: { id: Template; name: string; description: string }[] = [
   {
-    id: "classic",
-    name: "Classic",
-    description: "Sidebar colorée + contenu structuré",
-  },
-  {
     id: "modern",
     name: "Modern",
     description: "Header sombre + layout épuré",
+  },
+  {
+    id: "classic",
+    name: "Classic",
+    description: "Sidebar colorée + contenu structuré",
   },
 ];
 
 export default function PreviewPage() {
   const { id } = useParams<{ id: string }>();
-  const { getResume, loaded } = useResumes();
-  const [template, setTemplate] = useState<Template>("classic");
+  const { getResume, updateResume, loaded } = useResumes();
+  const [template, setTemplate] = useState<Template>("modern");
+  const [showATS, setShowATS] = useState(false);
+  // Local override: when the user applies an optimised resume we show it here
+  // without permanently saving until they explicitly confirm.
+  const [previewOverride, setPreviewOverride] = useState<ResumeData | null>(null);
 
   if (!loaded) {
     return (
@@ -46,23 +52,53 @@ export default function PreviewPage() {
     );
   }
 
+  const displayed = previewOverride ?? resume;
+
   const handleExportPDF = () => {
-    // Use the browser's native print-to-PDF — produces a real text-based PDF
-    // (fonts, selectable text, vectors) without any image rasterisation.
-    // The @media print rules in globals.css hide everything except #resume-template.
     const originalTitle = document.title;
-    document.title = `${resume.personal.name.replace(/\s+/g, "_")}_CV`;
+    document.title = `${displayed.personal.name.replace(/\s+/g, "_")}_CV`;
     window.print();
     document.title = originalTitle;
   };
 
+  const handleApplyOptimized = (optimized: ResumeData) => {
+    setPreviewOverride(optimized);
+  };
+
+  const handleSaveOptimized = () => {
+    if (!previewOverride) return;
+    updateResume(id, previewOverride);
+    setPreviewOverride(null);
+  };
+
   return (
     <div>
+      {/* ATS optimised banner */}
+      {previewOverride && (
+        <div className="mb-4 flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
+          <span className="text-emerald-600 text-sm font-medium flex-1">
+            ✓ Aperçu du CV optimisé par ATS — les modifications ne sont pas encore sauvegardées.
+          </span>
+          <button
+            onClick={handleSaveOptimized}
+            className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg transition-colors"
+          >
+            Sauvegarder
+          </button>
+          <button
+            onClick={() => setPreviewOverride(null)}
+            className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 text-xs font-medium border border-slate-200 rounded-lg transition-colors"
+          >
+            Annuler
+          </button>
+        </div>
+      )}
+
       {/* Toolbar */}
       <div className="mb-6 flex flex-wrap items-center gap-4 justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Aperçu du CV</h1>
-          <p className="text-slate-500 mt-0.5 text-sm">{resume.meta.title}</p>
+          <p className="text-slate-500 mt-0.5 text-sm">{displayed.meta.title}</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <Link
@@ -71,6 +107,12 @@ export default function PreviewPage() {
           >
             ✏️ Modifier
           </Link>
+          <button
+            onClick={() => setShowATS(true)}
+            className="px-4 py-2 bg-violet-500 hover:bg-violet-600 text-white text-sm font-semibold rounded-xl transition-colors shadow-sm"
+          >
+            🤖 Évaluation ATS
+          </button>
           <button
             onClick={handleExportPDF}
             className="px-4 py-2 bg-sky-500 hover:bg-sky-600 text-white text-sm font-semibold rounded-xl transition-colors shadow-sm"
@@ -107,12 +149,21 @@ export default function PreviewPage() {
       <div className="overflow-x-auto">
         <div className="shadow-xl rounded-lg overflow-hidden inline-block">
           {template === "classic" ? (
-            <ClassicTemplate resume={resume} />
+            <ClassicTemplate resume={displayed} />
           ) : (
-            <ModernTemplate resume={resume} />
+            <ModernTemplate resume={displayed} />
           )}
         </div>
       </div>
+
+      {/* ATS modal */}
+      {showATS && (
+        <ATSEvaluator
+          resume={resume}
+          onApplyOptimized={handleApplyOptimized}
+          onClose={() => setShowATS(false)}
+        />
+      )}
     </div>
   );
 }
